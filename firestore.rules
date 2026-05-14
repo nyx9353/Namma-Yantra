@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 1. Machines Collection
+    match /machines/{machineId} {
+      function isValidMachine(data) {
+        return data.name is string && data.name.size() <= 100 &&
+               data.type in ['Tractor', 'Harvester', 'Sprayer', 'Plow', 'Seeder'] &&
+               data.hourlyRate is number && data.hourlyRate > 0 &&
+               data.ownerId == request.auth.uid &&
+               data.isAvailable is bool;
+      }
+
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && 
+                      isValidId(machineId) && 
+                      isValidMachine(incoming()) &&
+                      incoming().keys().hasAll(['name', 'type', 'hourlyRate', 'ownerId', 'location', 'isAvailable']);
+      
+      allow update: if isSignedIn() && 
+                      isValidMachine(incoming()) && (
+                        (existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId)
+                      );
+      
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // 2. Requests Collection
+    match /requests/{requestId} {
+      function isValidRequest(data) {
+        return data.machineId is string &&
+               data.requesterId == request.auth.uid &&
+               data.durationHours is number && data.durationHours > 0 &&
+               data.status in ['pending', 'accepted', 'declined'] &&
+               data.ownerId is string;
+      }
+
+      allow read: if isSignedIn() && (
+        resource.data.requesterId == request.auth.uid || 
+        resource.data.ownerId == request.auth.uid
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.requesterId == request.auth.uid || 
+        resource.data.ownerId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() && 
+                      isValidId(requestId) && 
+                      isValidRequest(incoming()) &&
+                      incoming().status == 'pending' &&
+                      get(/databases/$(database)/documents/machines/$(incoming().machineId)).data.isAvailable == true;
+
+      allow update: if isSignedIn() && (
+        (existing().requesterId == request.auth.uid && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+         incoming().status == 'declined') ||
+        
+        (existing().ownerId == request.auth.uid && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+         incoming().status in ['accepted', 'declined'])
+      );
+    }
+
+    // 3. Conversations Collection
+    match /conversations/{conversationId} {
+      function isValidConversation(data) {
+        return data.participants is list && 
+               data.participants.size() == 2 &&
+               request.auth.uid in data.participants &&
+               data.participantNames is map;
+      }
+
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+
+      allow create: if isSignedIn() && 
+                      isValidId(conversationId) && 
+                      isValidConversation(incoming());
+
+      allow update: if isSignedIn() && 
+                      request.auth.uid in existing().participants &&
+                      incoming().participants == existing().participants &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastUpdatedAt']);
+    }
+
+    // 4. Messages Collection
+    match /messages/{messageId} {
+      function isValidMessage(data) {
+        return data.conversationId is string &&
+               data.senderId == request.auth.uid &&
+               data.participants is list &&
+               request.auth.uid in data.participants &&
+               data.text is string && data.text.size() <= 5000;
+      }
+
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+
+      allow create: if isSignedIn() && 
+                      isValidId(messageId) && 
+                      isValidMessage(incoming()) &&
+                      request.auth.uid in get(/databases/$(database)/documents/conversations/$(incoming().conversationId)).data.participants;
+    }
+
+    // 5. Reports Collection
+    match /reports/{reportId} {
+      function isValidReport(data) {
+        return data.reporterId == request.auth.uid &&
+               data.reporterEmail is string &&
+               data.type in ['bug', 'feature', 'ux', 'other'] &&
+               data.description is string && data.description.size() <= 2000 &&
+               data.status == 'open';
+      }
+
+      allow read: if isSignedIn() && (resource.data.reporterId == request.auth.uid);
+      allow create: if isSignedIn() && 
+                      isValidId(reportId) && 
+                      isValidReport(incoming()) &&
+                      incoming().createdAt == request.time;
+    }
+
+    // 6. Users Collection (Profiles)
+    match /users/{userId} {
+      function isValidProfile(data) {
+        return data.userId == userId &&
+               data.userId == request.auth.uid &&
+               data.displayName is string && data.displayName.size() <= 100 &&
+               data.email == request.auth.token.email;
+      }
+
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidProfile(incoming());
+      allow update: if isSignedIn() && 
+                      isValidProfile(incoming()) && 
+                      userId == request.auth.uid &&
+                      incoming().email == existing().email;
+    }
+  }
+}

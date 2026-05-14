@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "Machine": {
+      "title": "Agricultural Machinery",
+      "description": "Details of machinery listed for rent.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Model name of the machine" },
+        "type": { "type": "string", "enum": ["Tractor", "Harvester", "Sprayer", "Plow", "Seeder"], "description": "Type of machinery" },
+        "hourlyRate": { "type": "number", "description": "Cost per hour in ₹" },
+        "condition": { "type": "number", "description": "Rating from 1-5" },
+        "lastServiceDate": { "type": "string", "format": "date-time", "description": "Last maintenance timestamp" },
+        "ownerId": { "type": "string", "description": "UID of the machine owner" },
+        "ownerName": { "type": "string", "description": "Name of the owner" },
+        "location": { "type": "object", "properties": { "lat": { "type": "number" }, "lng": { "type": "number" } } },
+        "isAvailable": { "type": "boolean", "description": "Current availability status" },
+        "image": { "type": "string", "description": "Asset URL or generic path" }
+      },
+      "required": ["name", "type", "hourlyRate", "ownerId", "location", "isAvailable"]
+    },
+    "RentalRequest": {
+      "title": "Rental Transaction",
+      "description": "A request from a farmer to rent a machine.",
+      "type": "object",
+      "properties": {
+        "machineId": { "type": "string", "description": "ID of the rented machine" },
+        "requesterId": { "type": "string", "description": "UID of the farmer" },
+        "requesterName": { "type": "string", "description": "Name of the farmer" },
+        "ownerId": { "type": "string", "description": "UID of the machine owner (for faster querying)" },
+        "startDate": { "type": "string", "format": "date-time", "description": "Start of rental" },
+        "durationHours": { "type": "number", "description": "Rental duration in hours" },
+        "totalCost": { "type": "number", "description": "Total calculated price" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"], "description": "Current status of the request" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["machineId", "requesterId", "startDate", "durationHours", "totalCost", "status"]
+    },
+    "Conversation": {
+      "title": "Direct Messaging Conversation",
+      "description": "A chat session between a renter and an owner.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "items": { "type": "string" }, "description": "UIDs of chat participants" },
+        "participantNames": { "type": "object", "description": "Mapping of UIDs to names" },
+        "lastMessage": { "type": "string", "description": "Snippet of the last message sent" },
+        "lastUpdatedAt": { "type": "string", "format": "date-time" },
+        "machineId": { "type": "string", "description": "Optional context machine if applicable" }
+      },
+      "required": ["participants", "participantNames"]
+    },
+    "Message": {
+      "title": "Chat Message",
+      "description": "An individual message within a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "description": "ID of the parent conversation" },
+        "senderId": { "type": "string", "description": "UID of the message sender" },
+        "participants": { "type": "array", "items": { "type": "string" }, "description": "UIDs of conversation participants at the time of sending" },
+        "text": { "type": "string", "description": "Message content" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "text", "participants"]
+    },
+    "IssueReport": {
+      "title": "Issue Report",
+      "description": "User submitted feedback or bug report.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterEmail": { "type": "string" },
+        "type": { "type": "string", "enum": ["bug", "feature", "ux", "other"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "type", "description"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Extended information about a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bio": { "type": "string" },
+        "location": { "type": "string" },
+        "farmerType": { "type": "string", "enum": ["Owner", "Renter", "Both"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email"]
+    }
+  },
+  "firestore": {
+    "/machines/{machineId}": {
+      "schema": "Machine",
+      "description": "Collection of all rentable agricultural machinery."
+    },
+    "/requests/{requestId}": {
+      "schema": "RentalRequest",
+      "description": "Collection of rental requests between farmers and owners."
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "Collection of chat conversations."
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Collection of all chat messages across conversations."
+    },
+    "/reports/{reportId}": {
+      "schema": "IssueReport",
+      "description": "User reported bugs and feedback."
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Collection of user profile records."
+    }
+  }
+}

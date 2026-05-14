@@ -1,0 +1,8 @@
+{
+  "name": "Namma-Yantra Share",
+  "description": "A decentralised peer-to-peer machinery rental network for small farmers. Uber for Tractors with real-time tracking.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": []
+}
